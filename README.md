@@ -1,3 +1,5 @@
+> **Community integration fork:** numbered pages, global search, favourites and the PR #7 cash/bank backport. See [included changes, testing status and setup notes](docs/FORK.md). Upstream: [joeplenty/menyoo-dx12](https://github.com/joeplenty/menyoo-dx12).
+
 <div align="center">
 
 <img src="docs/hero.svg" alt="Menyoo DX12" width="100%"/>
