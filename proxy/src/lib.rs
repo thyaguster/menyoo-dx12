@@ -2203,6 +2203,7 @@ unsafe fn xinput_get_state_filtered(
     }
     let orig: XInputGetStateFn = unsafe { std::mem::transmute(orig_ptr) };
     let res = unsafe { orig(dw_user_index, p_state) };
+    if res == 1167 { menyoo_dx12::note_xinput_disconnected(dw_user_index); }
     if res == 0 && !p_state.is_null() && menyoo_dx12::enabled() {
         let gp = unsafe { &mut (*p_state).gamepad };
         let suppress_mask =
@@ -2211,7 +2212,7 @@ unsafe fn xinput_get_state_filtered(
             gp.w_buttons &= !suppress_mask;
         } else if (gp.w_buttons & (XINPUT_RB | XINPUT_DPAD_LEFT)) == (XINPUT_RB | XINPUT_DPAD_LEFT) {
             // Suppress D-Pad Left on the exact toggle-chord frame before the 120 Hz poller wakes.
-            gp.w_buttons &= !XINPUT_DPAD_LEFT;
+            gp.w_buttons &= !(XINPUT_RB | XINPUT_DPAD_LEFT);
         }
     }
     res
@@ -2963,7 +2964,7 @@ mod tests {
         assert_eq!(pkt.keyboard.vkey, 0x57);
         assert_eq!(pkt.keyboard.message, WM_KEYDOWN);
 
-        // 4. XInputGetState: while open, clears ONLY 0x000F (D-Pad); preserves A/B/RB/sticks/triggers!
+        // 4. XInputGetState: while open, clears menu buttons; preserves analog sticks and triggers!
         let mut xst = XInputState {
             dw_packet_number: 0,
             gamepad: XInputGamepad {
@@ -2978,7 +2979,7 @@ mod tests {
         };
         let btns_all: u32 = 0x1000 | 0x2000 | 0x0200 | 0x000F; // A + B + RB + all 4 D-Pad
         assert_eq!(unsafe { hook_xinput_get_state_1_4(btns_all, &mut xst) }, 0);
-        assert_eq!(xst.gamepad.w_buttons, 0x3200); // A + B + RB intact, all 4 D-Pad bits masked!
+        assert_eq!(xst.gamepad.w_buttons, 0); // D-Pad, Select/Back and paging buttons are consumed.
         assert_eq!(xst.gamepad.b_left_trigger, 200);
         assert_eq!(xst.gamepad.b_right_trigger, 150);
         assert_eq!(xst.gamepad.s_thumb_lx, 12345);
@@ -3022,7 +3023,7 @@ mod tests {
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0x0001, &mut xst) }, 0);
         assert_eq!(xst.gamepad.w_buttons, 0x0001); // D-Pad Up untouched while closed!
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0x0204, &mut xst) }, 0);
-        assert_eq!(xst.gamepad.w_buttons, 0x0200); // RB + D-Pad Left chord strips ONLY D-Pad Left!
+        assert_eq!(xst.gamepad.w_buttons, 0); // The complete opening chord is consumed.
 
         ORIG_GET_ASYNC_KEY_STATE.store(0, Ordering::Release);
         ORIG_GET_KEY_STATE.store(0, Ordering::Release);
@@ -3089,12 +3090,12 @@ mod tests {
             },
         };
 
-        // 1. Normal open-menu mode: mask ONLY D-Pad (0x000F); A/B/X/Y/LB/RB/Start/Back/L3/R3 pass!
+        // 1. Normal open-menu mode: mask D-Pad/A/B/X/LB/RB; Y/Start/Back/L3/R3 and analog controls pass!
         MOCK_PAD_BUTTONS.store(ALL_CAPTURED | L3_R3, Ordering::Relaxed);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
         assert_eq!(
             xst.gamepad.w_buttons,
-            (ALL_CAPTURED | L3_R3) & !menyoo_dx12::XINPUT_MENU_DPAD_MASK
+            (ALL_CAPTURED | L3_R3) & !menyoo_dx12::XINPUT_MENU_BUTTONS_MASK
         );
         assert_eq!(xst.gamepad.b_left_trigger, 180);
         assert_eq!(xst.gamepad.s_thumb_lx, 9876);
@@ -3141,7 +3142,7 @@ mod tests {
         assert!(!menyoo_dx12::blocks_game_pad_capture());
         MOCK_PAD_BUTTONS.store(ALL_CAPTURED, Ordering::Relaxed);
         assert_eq!(unsafe { hook_xinput_get_state_1_4(0, &mut xst) }, 0);
-        assert_eq!(xst.gamepad.w_buttons, ALL_CAPTURED & !menyoo_dx12::XINPUT_MENU_DPAD_MASK);
+        assert_eq!(xst.gamepad.w_buttons, ALL_CAPTURED & !menyoo_dx12::XINPUT_MENU_BUTTONS_MASK);
 
         // 4. awaiting_rebind active: mask ALL 0xF33F + suppress toggle chord + release latch on exit!
         menyoo_dx12::menu::BRIDGE

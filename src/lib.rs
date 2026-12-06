@@ -117,6 +117,39 @@ static PAD_CAPTURE_XINPUT_HELD: [AtomicU16; 4] = [
 
 /// XInput `wButtons` mask for normal open-menu mode: D-Pad only (`UP | DOWN | LEFT | RIGHT`).
 pub const XINPUT_MENU_DPAD_MASK: u16 = 0x000F;
+/// Buttons consumed by Select/Back, favourites, paging, and D-pad navigation.
+/// Adapted from TrademarkPoIicy's PR #6 A/B suppression and release latch.
+pub const XINPUT_MENU_BUTTONS_MASK: u16 = XINPUT_MENU_DPAD_MASK | 0x7300;
+
+struct MenuButtonLatch { held: [AtomicU16; 4] }
+impl MenuButtonLatch {
+    const fn new() -> Self {
+        Self { held: [AtomicU16::new(0), AtomicU16::new(0), AtomicU16::new(0), AtomicU16::new(0)] }
+    }
+    fn mask(&self, user: u32, raw: u16, open: bool) -> u16 {
+        let Some(slot) = self.held.get(user as usize) else {
+            return if open { XINPUT_MENU_BUTTONS_MASK } else { 0 };
+        };
+        if open {
+            slot.store(raw & XINPUT_MENU_BUTTONS_MASK, Ordering::Relaxed);
+            XINPUT_MENU_BUTTONS_MASK
+        } else {
+            // Only releases clear the latch. A new press after closing is gameplay input.
+            slot.fetch_and(raw, Ordering::Relaxed) & raw
+        }
+    }
+    fn disconnect(&self, user: u32) {
+        if let Some(slot) = self.held.get(user as usize) { slot.store(0, Ordering::Relaxed); }
+    }
+}
+static MENU_XINPUT_LATCH: MenuButtonLatch = MenuButtonLatch::new();
+
+/// Forget capture state when an XInput slot disconnects, before another pad uses it.
+pub fn note_xinput_disconnected(user: u32) {
+    MENU_XINPUT_LATCH.disconnect(user);
+    if let Some(slot) = PAD_CAPTURE_XINPUT_HELD.get(user as usize) { slot.store(0, Ordering::Relaxed); }
+}
+
 /// XInput `wButtons` mask while `text_prompt` or `awaiting_rebind` (or its exit latch) is active:
 /// D-Pad (`0x000F`) + Start/Back (`0x0030`) + LB/RB (`0x0300`) + A/B/X/Y (`0xF000`).
 pub const XINPUT_CAPTURE_BUTTONS_MASK: u16 = 0xF33F;
@@ -1966,10 +1999,10 @@ pub fn blocks_game_pad_capture() -> bool {
 ///   grace window): returns [`XINPUT_CAPTURE_BUTTONS_MASK`] (`0xF33F`: D-Pad + Start/Back +
 ///   LB/RB + A/B/X/Y), leaving thumbstick clicks (`L3`/`R3`), sticks, and triggers untouched.
 /// - After the grace window while captured buttons remain held (capped at 500 ms): keeps masking
-///   only those still-held buttons until released (plus D-Pad if the menu is open).
+///   only those still-held buttons until released, plus normal menu buttons while open.
 /// - During normal open-menu navigation or an active `RB + D-Pad Left` toggle chord: returns
-///   ONLY [`XINPUT_MENU_DPAD_MASK`] (`0x000F`: D-Pad Up/Down/Left/Right).
-/// - When closed with no active capture or toggle chord: returns `0`.
+///   [`XINPUT_MENU_BUTTONS_MASK`] (D-Pad, A/B/X and LB/RB).
+/// - After closing, menu-held buttons remain suppressed until released. New presses pass through.
 pub fn xinput_suppressed_buttons_mask_for(user_index: u32, raw_buttons: u16) -> u16 {
     if !enabled() {
         return 0;
@@ -1979,6 +2012,8 @@ pub fn xinput_suppressed_buttons_mask_for(user_index: u32, raw_buttons: u16) -> 
     } else {
         0
     };
+    let normal_mask = MENU_XINPUT_LATCH.mask(user_index, raw_buttons,
+        BRIDGE.menu_open.load(Ordering::Relaxed) || PAD_TOGGLE_CHORD_ACTIVE.load(Ordering::Relaxed));
     let held_now = raw_buttons & XINPUT_CAPTURE_BUTTONS_MASK;
     if full_keyboard_capture_active() {
         PAD_CAPTURE_PREV_ACTIVE.store(true, Ordering::Release);
@@ -2003,23 +2038,12 @@ pub fn xinput_suppressed_buttons_mask_for(user_index: u32, raw_buttons: u16) -> 
             let still_held = prev_held & held_now;
             PAD_CAPTURE_XINPUT_HELD[slot].store(still_held, Ordering::Relaxed);
             if still_held != 0 {
-                let normal = if BRIDGE.menu_open.load(Ordering::Relaxed)
-                    || PAD_TOGGLE_CHORD_ACTIVE.load(Ordering::Relaxed)
-                {
-                    XINPUT_MENU_DPAD_MASK
-                } else {
-                    0
-                };
-                return still_held | normal;
+                return still_held | normal_mask;
             }
             maybe_clear_pad_capture_close_latch();
         }
     }
-    if BRIDGE.menu_open.load(Ordering::Relaxed) || PAD_TOGGLE_CHORD_ACTIVE.load(Ordering::Relaxed) {
-        XINPUT_MENU_DPAD_MASK
-    } else {
-        0
-    }
+    normal_mask
 }
 
 /// Convenience wrapper around [`xinput_suppressed_buttons_mask_for`] for controller slot `0`.
@@ -2783,6 +2807,33 @@ mod tests {
         with_state_mut(|s| s.close_menu());
     }
 
+
+    #[test]
+    fn menu_latch_blocks_actual_close_press_until_release_per_controller() {
+        let latch = MenuButtonLatch::new();
+        let used = 0x1000 | 0x2000 | 0x4000 | 0x0300 | 0x0001;
+        assert_eq!(latch.mask(0, used, true), XINPUT_MENU_BUTTONS_MASK);
+        assert_eq!(latch.mask(1, 0x1000, true), XINPUT_MENU_BUTTONS_MASK);
+        assert_eq!(latch.mask(0, 0x2000 | 0x8000, false), 0x2000);
+        assert_eq!(latch.mask(1, 0, false), 0);
+        assert_eq!(latch.mask(0, 0x2000 | 0x8000, false), 0x2000);
+        assert_eq!(latch.mask(0, 0x8000, false), 0);
+        assert_eq!(latch.mask(0, 0x2000 | 0x8000, false), 0);
+    }
+
+    #[test]
+    fn menu_latch_disconnect_and_invalid_indices_do_not_capture_another_pad() {
+        let latch = MenuButtonLatch::new();
+        latch.mask(0, 0x1000, true);
+        latch.mask(1, 0x2000, true);
+        assert_eq!(latch.mask(99, 0x1000, false), 0);
+        latch.disconnect(0);
+        assert_eq!(latch.mask(0, 0x1000, false), 0);
+        assert_eq!(latch.mask(1, 0x2000, false), 0x2000);
+        latch.disconnect(1);
+        assert_eq!(latch.mask(1, 0x2000, false), 0);
+    }
+
     #[test]
     fn controller_suppressed_during_text_prompt_and_rebind_with_release_latch() {
         let _guard = TEST_INPUT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -2809,8 +2860,8 @@ mod tests {
         });
         assert!(!blocks_game_pad_capture());
         assert!(blocks_game_dpad());
-        // Normal open-menu mode masks ONLY D-Pad (0x000F), leaving A/B/X/Y/LB/RB/Start/Back untouched!
-        assert_eq!(xinput_suppressed_buttons_mask(0xFFFF), XINPUT_MENU_DPAD_MASK);
+        // Normal open-menu mode masks ONLY D-Pad (0x000F), keeping Y/Start/Back and analog controls available!
+        assert_eq!(xinput_suppressed_buttons_mask(0xFFFF), XINPUT_MENU_BUTTONS_MASK);
 
         // Normal controller navigation advances selection cleanly.
         assert!(feed_gamepad_buttons_inner(0, true));
@@ -2862,12 +2913,12 @@ mod tests {
         std::thread::sleep(Duration::from_millis(65));
 
         // Slot 1 idle must NOT clear Slot 0's held A button!
-        assert_eq!(xinput_suppressed_buttons_mask_for(1, 0x4000), XINPUT_MENU_DPAD_MASK);
+        assert_eq!(xinput_suppressed_buttons_mask_for(1, 0x4000), XINPUT_MENU_BUTTONS_MASK);
         // Slot 0 holding A (0x1000) + freshly pressed X (0x4000) + D-Pad Up (0x0001):
-        // A stays latched + D-Pad masked (open menu), while fresh X is NOT masked!
+        // A stays latched + D-Pad masked (open menu), and fresh X is also a menu button!
         assert_eq!(
             xinput_suppressed_buttons_mask_for(0, 0x1000 | 0x4000 | 0x0001),
-            0x1000 | XINPUT_MENU_DPAD_MASK
+            0x1000 | XINPUT_MENU_BUTTONS_MASK
         );
         // Host pad still holding A stays stripped and does NOT trigger nav_select!
         let sub_before = with_state_mut(|s| s.current_sub);
@@ -2876,10 +2927,10 @@ mod tests {
         assert_eq!(with_state_mut(|s| s.current_sub), sub_before);
 
         // Releasing A clears the release latch immediately -> back to D-Pad-only open mode!
-        assert_eq!(xinput_suppressed_buttons_mask_for(0, 0x0000), XINPUT_MENU_DPAD_MASK);
+        assert_eq!(xinput_suppressed_buttons_mask_for(0, 0x0000), XINPUT_MENU_BUTTONS_MASK);
         assert!(feed_gamepad_buttons_inner(0, true));
         assert!(!blocks_game_pad_capture());
-        assert_eq!(xinput_suppressed_buttons_mask(0xFFFF), XINPUT_MENU_DPAD_MASK);
+        assert_eq!(xinput_suppressed_buttons_mask(0xFFFF), XINPUT_MENU_BUTTONS_MASK);
 
         // Controller navigation resumes normally after release.
         assert!(feed_gamepad_buttons_inner(PAD_DOWN, true));
@@ -2903,13 +2954,14 @@ mod tests {
         assert!(feed_gamepad_buttons_inner(0, true));
         assert_eq!(xinput_suppressed_buttons_mask(0x0000), XINPUT_CAPTURE_BUTTONS_MASK);
         std::thread::sleep(Duration::from_millis(65));
-        assert_eq!(xinput_suppressed_buttons_mask(0x0000), XINPUT_MENU_DPAD_MASK);
+        assert_eq!(xinput_suppressed_buttons_mask(0x0000), XINPUT_MENU_BUTTONS_MASK);
         assert!(feed_gamepad_buttons_inner(0, true));
         assert!(!blocks_game_pad_capture());
 
-        // Cleanup: close menu and confirm closed mode passes everything through.
+        // Cleanup: close, release menu-held buttons, then confirm fresh gameplay presses pass through.
         clear_capture_close_latch();
         with_state_mut(|s| s.close_menu());
+        let _ = xinput_suppressed_buttons_mask(0);
         assert_eq!(xinput_suppressed_buttons_mask(0xFFFF), 0);
         assert!(!blocks_game_dpad());
     }
