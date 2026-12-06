@@ -492,31 +492,25 @@ HOW TO BUILD YOUR OWN PLUGIN (Rust / C-ABI):
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $rvasDst = "$TargetStuff\rvas.json"
     if ($bundledRvas) {
-        $bundledCount = Get-PopulatedRvaCount $bundledRvas
-        $needInstallRvas = -not (Test-Path -LiteralPath $rvasDst)
-        $isUpgrade = $false
-        $existingCount = 0
-        if (-not $needInstallRvas) {
-            $existingTxt = Get-Content -LiteralPath $rvasDst -Raw -ErrorAction SilentlyContinue
-            $existingCount = Get-PopulatedRvaCount $rvasDst
-            if (-not $existingTxt -or ($existingTxt -match '"main_tick_callsite"\s*:\s*"?0x0+"?(?=[,\s\}])') -or $existingCount -eq 0) {
-                $needInstallRvas = $true
-                Write-Host "[Schema] Replacing empty template rvas.json with working Release rvas.json..." -ForegroundColor Yellow
-            } elseif ($bundledCount -gt $existingCount) {
-                $needInstallRvas = $true
-                $isUpgrade = $true
-                Copy-Item -LiteralPath $rvasDst -Destination "$rvasDst.bak" -Force
-            }
-        }
-        if ($needInstallRvas) {
+        if ((-not (Test-Path -LiteralPath $rvasDst)) -or (Get-PopulatedRvaCount $rvasDst) -eq 0) {
             Copy-Item -LiteralPath $bundledRvas -Destination $rvasDst -Force
-            if ($isUpgrade) {
-                Write-Host "[Schema] Upgraded rvas.json ($existingCount -> $bundledCount entries; previous saved to rvas.json.bak)" -ForegroundColor Green
-            } else {
-                Write-Host "[Schema] Installed ready-to-use rvas.json ($bundledCount entries): $rvasDst" -ForegroundColor Green
-            }
+            Write-Host "[Schema] Installed bundled game-build table: $rvasDst" -ForegroundColor Green
         } else {
-            Write-Host "[Schema] Preserved existing up-to-date rvas.json ($existingCount entries): $rvasDst" -ForegroundColor Yellow
+            $existing = Get-Content -LiteralPath $rvasDst -Raw | ConvertFrom-Json
+            $bundled = Get-Content -LiteralPath $bundledRvas -Raw | ConvertFrom-Json
+            $compatible = $existing.hooks.main_tick_callsite -and $existing.functions.inv_add_item_direct_slot -and $existing.hooks.main_tick_callsite -notmatch "^(0x)?0+$" -and $existing.hooks.main_tick_callsite -eq $bundled.hooks.main_tick_callsite -and $existing.functions.inv_add_item_direct_slot -eq $bundled.functions.inv_add_item_direct_slot
+            if ($compatible -and $existing.globals) {
+                $changed = $false
+                foreach ($name in @('inv_pay_currency','current_character_idx')) {
+                    $value = $existing.globals.PSObject.Properties[$name]
+                    if ((-not $value) -or "$($value.Value)" -match '^(0x)?0+$') {
+                        $existing.globals | Add-Member -NotePropertyName $name -NotePropertyValue $bundled.globals.$name -Force
+                        $changed = $true
+                    }
+                }
+                if ($changed) { [IO.File]::WriteAllText($rvasDst,($existing | ConvertTo-Json -Depth 20),[Text.UTF8Encoding]::new($false)) }
+            }
+            Write-Host '[Schema] Preserved existing table/custom offsets; compatible missing cash keys added.' -ForegroundColor Yellow
         }
     }
 
@@ -563,6 +557,29 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false) {
         throw "Folder not found: '$Dir'"
     }
     $Dir = (Resolve-Path -LiteralPath $Dir).Path
+
+    # Community release safeguards: do not replace a running engine or install into this package.
+    if ($Dir.Equals($RepoRoot, [StringComparison]::OrdinalIgnoreCase) -or $Dir.StartsWith($RepoRoot + "\", [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Choose the game/runner engine folder, not this extracted release folder.'
+    }
+    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -and (Split-Path -Parent $_.Path).Equals($Dir, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
+    })
+    if ($running.Count) { throw 'Close the game/runner before installing or upgrading Menyoo.' }
+    $stuffCheck = Get-Item -LiteralPath (Join-Path $Dir 'menyooStuff') -Force -ErrorAction SilentlyContinue
+    if ($stuffCheck -and ($stuffCheck.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'menyooStuff is a link. Use a manual installation to preserve its custom location.'
+    }
+    $oldFiles = @('dxgi.dll','menyooStuff\rvas.json','menyooStuff\menyooConfig.ini') | Where-Object { Test-Path -LiteralPath (Join-Path $Dir $_) -PathType Leaf }
+    if ($oldFiles.Count) {
+        $backup = Join-Path $Dir ('menyooStuff\InstallerBackups\' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fffffff'))
+        foreach ($name in $oldFiles) {
+            $target = Join-Path $backup $name
+            New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $Dir $name) -Destination $target
+        }
+        Write-Host "[Backup] Previous DLL, table and configuration: $backup" -ForegroundColor Green
+    }
 
     # Clear Windows Mark-of-the-Web (Zone.Identifier) on downloaded Release binaries so LoadLibrary never blocks dxgi.dll.
     try {
@@ -671,13 +688,14 @@ function Install-IntoGameFolder([string]$Dir, [bool]$AllowRedirect = $false) {
     @"
 @echo off
 title Menyoo DX12 - Uninstaller
-echo Removing Menyoo DX12 (dxgi.dll, menyooStuff, Uninstall-Menyoo.cmd)...
+echo Removing the Menyoo DX12 proxy; settings and favourites will be kept...
 if exist "%~dp0dxgi.dll" del /f /q "%~dp0dxgi.dll"
 if exist "%~dp0dxgi.dll.bak" (
     ren "%~dp0dxgi.dll.bak" "dxgi.dll"
     echo Restored previous dxgi.dll from backup.
 )
-if exist "%~dp0menyooStuff" rmdir /s /q "%~dp0menyooStuff"
+if exist "%~dp0menyooStuff\.menyoo_dxgi_installed" del /q "%~dp0menyooStuff\.menyoo_dxgi_installed"
+echo Settings, favourites and presets retained in menyooStuff.
 echo Done! Menyoo DX12 removed cleanly (your game files and saves were not touched).
 pause
 del /f /q "%~f0" >nul 2>&1
@@ -704,8 +722,7 @@ del /f /q "%~f0" >nul 2>&1
 }
 
 function Get-InstallRegistryPath {
-    if (-not $env:LOCALAPPDATA) { return "" }
-    return Join-Path $env:LOCALAPPDATA "MenyooDX12\installed_dirs.txt"
+    return Join-Path $RepoRoot "installed_dirs.txt"
 }
 
 function Register-InstalledMenyooDir([string]$Dir) {
@@ -878,10 +895,9 @@ function Uninstall-FromGameFolder([string]$Dir) {
             Write-Host "[Uninstall] Restored previous third-party dxgi.dll from backup." -ForegroundColor Yellow
         }
     }
+    if (Test-Path -LiteralPath $marker -PathType Leaf) { Remove-Item -LiteralPath $marker -Force }
     if (Test-Path -LiteralPath $stuff -PathType Container) {
-        Remove-Item -LiteralPath $stuff -Recurse -Force
-        Write-Host "[Uninstall] Removed $stuff" -ForegroundColor Green
-        $removedAny = $true
+        Write-Host "[Uninstall] Settings, favourites and presets retained in $stuff" -ForegroundColor Green
     }
     if (Test-Path -LiteralPath $uninst -PathType Leaf) {
         Remove-Item -LiteralPath $uninst -Force

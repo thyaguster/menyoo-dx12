@@ -1,3 +1,12 @@
+## Download and install (Windows)
+
+1. [Download the Windows ZIP](https://github.com/thyaguster/menyoo-dx12/releases/latest).
+2. Extract it, close the game, and double-click **Install-Menyoo.cmd**. Press **1**.
+3. Choose the folder containing the **actual engine executable** (`larp.exe` / `darner.exe`), launch normally, then press **F7**.
+
+**No Rust or commands required.** The trainer table targets game build **1.0.2.1**.
+[Installation, controls, upgrades and removal](docs/COMMUNITY_INSTALL.md).
+
 > **Community integration fork:** numbered pages, global search, favourites and the PR #7 cash/bank backport. See [included changes, testing status and setup notes](docs/FORK.md). Upstream: [joeplenty/menyoo-dx12](https://github.com/joeplenty/menyoo-dx12).
 
 <div align="center">
@@ -34,13 +43,13 @@ Universal DirectX 12 mod menu overlay & trainer framework in pure Rust. Drop-in 
 
 ## Install (3 Steps — All-In-One, No Rust Needed)
 
-1. Download **`Menyoo-DX12-v3.1.0-Windows-x64.zip`** from **[Releases](https://github.com/joeplenty/menyoo-dx12/releases)** and unzip it.
+1. Download **`Menyoo-DX12-v3.1.0-community.1-Windows-x64.zip`** from **[Releases](https://github.com/thyaguster/menyoo-dx12/releases)** and unzip it.
 2. Double-click **`Install-Menyoo.cmd`** and press **`1`**.
 3. Pick the folder containing your Windows DirectX 12 **engine / game `.exe`** *(if you use a desktop GUI launcher that unpacks or runs the engine `.exe` in another folder, `Install-Menyoo.cmd` automatically detects the real DirectX 12 engine folder and offers to redirect there!)*, then launch normally and press **`F7`** (or **`RB + D-Pad Left`** on Xbox / **`R1 + D-Pad Left`** on PS5 DualSense & PS4 DualShock).
 
 - **Everything is included** in the Release zip (`dxgi.dll`, `menyooStuff\rvas.json`, `menyooStuff\names.json`, `menyooConfig.ini`, starter language packs `menyooStuff\languages\`, demo script `menyooStuff\scripts\demo_stunt_boost.ms`, `menyooStuff\Maps\`, 32 studio preview cards, `Install-Menyoo.cmd`, and root **`Uninstall-Menyoo.cmd`**). You can also **drag-and-drop** `dxgi.dll` + `menyooStuff\` straight into your runner/game `.exe` folder manually.
 - **ReShade / OptiScaler / Special K:** Any existing `dxgi.dll` backed up as `dxgi.dll.bak` (or named `dxgi_chain.dll`) is automatically chain-loaded!
-- **Uninstall:** Double-click **`Uninstall-Menyoo.cmd`** right inside the unzipped Release folder (or inside your game folder) — it auto-detects installed engine folders and cleanly removes `dxgi.dll`, `menyooStuff`, and `Uninstall-Menyoo.cmd` without touching your game files or saves!
+- **Uninstall:** Double-click **`Uninstall-Menyoo.cmd`** right inside the unzipped Release folder (or inside your game folder) — it auto-detects installed engine folders and removes the Menyoo proxy while preserving `menyooStuff`, your settings, favourites and presets, as well as game files and saves!
 - **Desktop preview (no game):** Run `Install-Menyoo.cmd` and pick **`2`**.
 - **Building from source:** Install [Rust](https://rustup.rs/) and run `Install-Menyoo.cmd`.
 
