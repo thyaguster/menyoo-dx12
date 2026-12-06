@@ -43,7 +43,7 @@ Universal DirectX 12 mod menu overlay & trainer framework in pure Rust. Drop-in 
 
 ## Install (3 Steps — All-In-One, No Rust Needed)
 
-1. Download **`Menyoo-DX12-v3.1.0-community.1-Windows-x64.zip`** from **[Releases](https://github.com/thyaguster/menyoo-dx12/releases)** and unzip it.
+1. Download **`Menyoo-DX12-v3.1.0-community.2-Windows-x64.zip`** from **[Releases](https://github.com/thyaguster/menyoo-dx12/releases)** and unzip it.
 2. Double-click **`Install-Menyoo.cmd`** and press **`1`**.
 3. Pick the folder containing your Windows DirectX 12 **engine / game `.exe`** *(if you use a desktop GUI launcher that unpacks or runs the engine `.exe` in another folder, `Install-Menyoo.cmd` automatically detects the real DirectX 12 engine folder and offers to redirect there!)*, then launch normally and press **`F7`** (or **`RB + D-Pad Left`** on Xbox / **`R1 + D-Pad Left`** on PS5 DualSense & PS4 DualShock).
 

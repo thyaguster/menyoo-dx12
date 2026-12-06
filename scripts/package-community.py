@@ -13,7 +13,7 @@ p.add_argument('--binaries', type=Path, required=True)
 p.add_argument('--data', type=Path, required=True)
 p.add_argument('--output', type=Path, required=True)
 p.add_argument('--validation', type=Path, required=True)
-p.add_argument('--version', default='v3.1.0-community.1')
+p.add_argument('--version', default='v3.1.0-community.2')
 a = p.parse_args()
 repo = Path(__file__).resolve().parent.parent
 def git(*args):
@@ -67,6 +67,7 @@ notice = '''COMMUNITY FORK NOTICES
 Upstream Menyoo DX12: joeplenty/menyoo-dx12.
 Numbered pages/search/favourites: thyaguster, upstream PR 15.
 Cash/bank backport: TrademarkPoIicy, upstream PR 7, e4c2d8216b181ae97dae0d2e2a2c2c9bab4e38d6.
+XInput menu-input adaptation: based on TrademarkPoIicy's upstream PR 6, a1c605ae9c92b66b994e74821970f0adb2018334.
 Upstream supplies an MIT LICENSE; core Cargo.toml declares GPL-3.0-or-later
 and menu.rs credits MAFINS's GPL-3.0 MenyooSP. Both notices are included;
 existing upstream declarations and attribution are preserved.
@@ -81,7 +82,8 @@ No game, runner, personal saves or host-side input patches are distributed.
 build = {'fork': 'https://github.com/thyaguster/menyoo-dx12', 'version': a.version,
          'sourceCommit': head, 'rustBuildCommit': validation['head'],
          'toolchain': 'Rust 1.98.1, x86_64-pc-windows-msvc, optimized release',
-         'testsPassed': 105, 'inputBridgeIncluded': False,
+         'testsPassed': validation['testsCount'], 'inputBridgeIncluded': False,
+         'xinputMenuFixIncluded': validation.get('xinputMenuFixIncluded', False),
          'upstreamData': provenance, 'gameBuild': '1.0.2.1',
          'cashFixCommit': 'e4c2d8216b181ae97dae0d2e2a2c2c9bab4e38d6',
          'cashAddedOffsets': {'inv_pay_currency': '0x2ee6090', 'current_character_idx': '0x98f78b4'},

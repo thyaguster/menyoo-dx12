@@ -1,6 +1,6 @@
 # Install this community release
 
-1. Download **Menyoo-DX12-v3.1.0-community.1-Windows-x64.zip** from
+1. Download **Menyoo-DX12-v3.1.0-community.2-Windows-x64.zip** from
    [this fork's latest release](https://github.com/thyaguster/menyoo-dx12/releases/latest).
    Choose the Windows ZIP, not GitHub's automatic Source code download.
 2. Extract the whole ZIP. Close the game, double-click **Install-Menyoo.cmd**,
@@ -47,8 +47,12 @@ This is a community fork with numbered pages, search, favourites and a credited
 backport of upstream PR #7. The pocket-cash operation was confirmed locally on
 Windows; transfers/removals/save persistence remain experimental.
 
-Host-side SDL/controller input isolation is not included. Some unmodified
-runner builds may still send menu navigation to the game. This package does
+The proxy now suppresses XInput D-pad, A/B/X and LB/RB menu controls, with
+per-controller held-button release latches. This adapts the input portion of
+upstream PR #6 to the numbered pages and favourites controls.
+
+Direct SDL/HID controller paths that bypass the XInput hooks remain outside
+this fix. Some unmodified runners may still send menu navigation to the game. This package does
 not replace larp/CNF files or include a patched runner.
 
 SHA256SUMS.txt verifies the downloads. SOURCE.zip contains matching source,

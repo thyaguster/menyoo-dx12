@@ -20,7 +20,7 @@ build tests do not establish that every in-game transaction works correctly.
 Locally confirmed on Windows on 6 December 2026: Add To Pocket increased
 pocket cash while leaving the bank balance unchanged. Transfers, removals and
 long-term save persistence have not been comprehensively tested. The combined
-source passed all 105 workspace library tests with Rust 1.98.1 / Windows x64 MSVC.
+source passed all 107 workspace library tests with Rust 1.98.1 / Windows x64 MSVC.
 
 The two optional keys below are documented in PR #7 for game build 1.0.2.1.
 They remain zero in the example table. Users targeting that exact build can
@@ -34,6 +34,20 @@ add them to the globals section of their existing matching `rvas.json`:
 The cash fix also needs the existing matching inventory catalog and transaction
 offsets. Missing catalog data uses the older best-guess selection path, so the
 presence of the new menu alone does not establish that targeting is corrected.
+
+## Input fixes
+
+Community 2 adapts the input portion of [TrademarkPoIicy's PR #6](https://github.com/joeplenty/menyoo-dx12/pull/6)
+(`a1c605ae9c92b66b994e74821970f0adb2018334`). The proxy's XInput path
+suppresses Select/Back, favourites, paging and D-pad controls while the menu
+is open. Buttons observed held by that filter stay suppressed after closing
+until released. Each controller has its own latch, cleared on disconnection.
+Y, Start/Back, stick clicks, sticks and triggers retain normal navigation-mode
+behavior; modal text/keybind capture keeps its existing wider capture policy.
+
+This does not hook SDL or direct HID controller polling and does not provide
+host-side input isolation. The larp/CNF-specific bridge remains outside this
+fork. PR #6's section-folder layout is not included.
 
 ## Scope
 
