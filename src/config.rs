@@ -491,6 +491,8 @@ pub struct MenyooConfig {
     pub vision_saturation: f32,
     pub mouse_support: bool,
     pub category_banners: bool,
+    /// Lifts the title's per-slot limits on cash, so a large balance survives save and load.
+    pub cash_no_limits: bool,
     pub show_previews: bool,
     pub fps_cap_idx: usize,
 
@@ -766,6 +768,7 @@ impl Default for MenyooConfig {
             vision_saturation: 1.0,
             mouse_support: true,
             category_banners: true,
+            cash_no_limits: true,
             show_previews: false,
             fps_cap_idx: 0,
             freecam_fwd_vk: 0x57,    // W
@@ -975,6 +978,7 @@ impl MenyooConfig {
                 ("settings", "cinematic_bars") => cfg.cinematic_bars = false,
                 ("settings", "mouse_support") => cfg.mouse_support = b(),
                 ("settings", "category_banners") => cfg.category_banners = b(),
+                ("settings", "cash_no_limits") => cfg.cash_no_limits = b(),
                 ("settings", "show_previews") => cfg.show_previews = b(),
                 ("colours", "gradients") => cfg.gradients = b(),
                 ("colours", "rainbow_mode") => cfg.rainbow_mode = b(),
@@ -1254,6 +1258,7 @@ impl MenyooConfig {
              centre_breaks = {}\n\
              mouse_support = {}\n\
              category_banners = {}\n\
+             cash_no_limits = {}\n\
              show_previews = {}\n\
              quick_hotkeys = {}\n\
              keep_spawned_vehicles = {}\n\
@@ -1379,6 +1384,7 @@ impl MenyooConfig {
             b(self.centre_breaks),
             b(self.mouse_support),
             b(self.category_banners),
+            b(self.cash_no_limits),
             b(self.show_previews),
             b(self.quick_hotkeys),
             b(self.keep_spawned_vehicles),

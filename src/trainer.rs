@@ -998,6 +998,8 @@ pub struct RvaTable {
     pub cash_bank_slot: u32,
     pub cash_pocket_slot: u32,
     pub inv_system_mgr: u64,
+    /// Byte: which character is played (0 or 1); it picks the inventory's per-character root.
+    pub current_character_idx: u64,
     pub remove_weapon_reason: u32,
     pub wep_degradation_comp_hash: u32,
     pub wep_flashlight_comp_hash: u32,
@@ -1187,6 +1189,8 @@ pub struct RvaTable {
     pub fn_get_veh_engine_comp: u64,
     pub fn_set_veh_engine_flag: u64,
     pub fn_inv_get_currency_balance: u64,
+    /// The title's payment routine: takes an amount of a currency out of one place.
+    pub fn_inv_pay_currency: u64,
     pub fn_get_weapon_component: u64,
     pub fn_set_weapon_comp_flag: u64,
     pub fn_wep_get_owner_ped: u64,
@@ -1992,6 +1996,7 @@ impl RvaTable {
         t.cash_bank_slot = parse_json_hex(&text, "cash_bank_slot").unwrap_or(0) as u32;
         t.cash_pocket_slot = parse_json_hex(&text, "cash_pocket_slot").unwrap_or(0) as u32;
         t.inv_system_mgr = parse_json_hex(&text, "inv_system_mgr").unwrap_or(0);
+        t.current_character_idx = parse_json_hex(&text, "current_character_idx").unwrap_or(0);
         t.remove_weapon_reason = parse_json_hex(&text, "remove_weapon_reason").unwrap_or(0) as u32;
         t.wep_degradation_comp_hash =
             parse_json_hex(&text, "wep_degradation_comp_hash").unwrap_or(0) as u32;
@@ -2198,6 +2203,7 @@ impl RvaTable {
         t.fn_set_veh_engine_flag = parse_json_hex(&text, "set_veh_engine_flag").unwrap_or(0);
         t.fn_inv_get_currency_balance =
             parse_json_hex(&text, "inv_get_currency_balance").unwrap_or(0);
+        t.fn_inv_pay_currency = parse_json_hex(&text, "inv_pay_currency").unwrap_or(0);
         t.fn_get_weapon_component = parse_json_hex(&text, "get_weapon_component").unwrap_or(0);
         t.fn_set_weapon_comp_flag = parse_json_hex(&text, "set_weapon_comp_flag").unwrap_or(0);
         t.fn_wep_get_owner_ped = parse_json_hex(&text, "wep_get_owner_ped").unwrap_or(0);
